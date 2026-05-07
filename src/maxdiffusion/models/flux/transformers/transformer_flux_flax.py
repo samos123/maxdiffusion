@@ -341,6 +341,7 @@ class FluxTransformer2DModel(nn.Module, FlaxModelMixin, ConfigMixin):
   qkv_bias: bool = True
   theta: int = 1000
   attention_kernel: str = "dot_product"
+  remat_policy: str = "NONE"
   eps = 1e-6
 
   def setup(self):
@@ -379,7 +380,11 @@ class FluxTransformer2DModel(nn.Module, FlaxModelMixin, ConfigMixin):
 
     double_blocks = []
     for _ in range(self.num_layers):
-      double_block = FluxTransformerBlock(
+      double_block_cls = FluxTransformerBlock
+      if self.remat_policy == "FULL":
+        double_block_cls = nn.remat(FluxTransformerBlock)
+
+      double_block = double_block_cls(
           dim=self.inner_dim,
           num_attention_heads=self.num_attention_heads,
           attention_head_dim=self.attention_head_dim,
@@ -398,7 +403,11 @@ class FluxTransformer2DModel(nn.Module, FlaxModelMixin, ConfigMixin):
 
     single_blocks = []
     for _ in range(self.num_single_layers):
-      single_block = FluxSingleTransformerBlock(
+      single_block_cls = FluxSingleTransformerBlock
+      if self.remat_policy == "FULL":
+        single_block_cls = nn.remat(FluxSingleTransformerBlock)
+
+      single_block = single_block_cls(
           dim=self.inner_dim,
           num_attention_heads=self.num_attention_heads,
           attention_head_dim=self.attention_head_dim,
@@ -476,6 +485,7 @@ class FluxTransformer2DModel(nn.Module, FlaxModelMixin, ConfigMixin):
       return_dict: bool = True,
       train: bool = False,
   ):
+    hidden_states = nn.with_logical_constraint(hidden_states, "batch", None, None, None)
     hidden_states = self.img_in(hidden_states)
     timestep = self.timestep_embedding(timestep, 256)
 
